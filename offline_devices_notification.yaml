@@ -1,0 +1,154 @@
+blueprint:
+  name: Offline-Geräte erkennen & benachrichtigen
+  description: >
+    Prüft zu einer festen Uhrzeit an den gewählten Wochentagen, welche **Geräte**
+    offline sind, und führt dann die gewählten Aktionen aus.
+
+
+    Ein Gerät gilt als offline, wenn alle seine aktiven Entitäten `unavailable`
+    sind. Entitäten von Integrationen, die nur Zusatzinfos an Geräte hängen
+    (z. B. Battery Notes), lassen sich bei der Prüfung ignorieren.
+
+
+    **Platzhalter für die Aktionen:**
+
+    - `{{ devices }}` – formatierte Liste (eine Zeile pro Gerät mit „- “ davor)
+
+    - `{{ unformatted_devices }}` – Liste der Gerätenamen (z. B. für `join(', ')`)
+
+    - `{{ count }}` – Anzahl der Offline-Geräte
+  domain: automation
+  input:
+    schedule_section:
+      name: Zeitplan
+      icon: mdi:calendar-clock
+      input:
+        time:
+          name: Uhrzeit
+          description: Wann die Prüfung laufen soll.
+          default: "10:00:00"
+          selector:
+            time: {}
+        weekdays:
+          name: Wochentage
+          description: An welchen Tagen die Prüfung laufen soll.
+          default: ["0", "1", "2", "3", "4", "5", "6"]
+          selector:
+            select:
+              multiple: true
+              mode: list
+              options:
+                - label: Montag
+                  value: "0"
+                - label: Dienstag
+                  value: "1"
+                - label: Mittwoch
+                  value: "2"
+                - label: Donnerstag
+                  value: "3"
+                - label: Freitag
+                  value: "4"
+                - label: Samstag
+                  value: "5"
+                - label: Sonntag
+                  value: "6"
+    exclude_section:
+      name: Ausschlüsse
+      icon: mdi:filter-remove
+      input:
+        exclude:
+          name: Ausgeschlossene Geräte, Bereiche, Labels oder Entitäten
+          description: >
+            Geräte, Geräte in Bereichen und Geräte mit Labels werden nie gemeldet.
+            Einzeln gewählte Entitäten (oder Entitäten mit Label) werden bei der
+            Prüfung ignoriert – nützlich für Entitäten, die erreichbar bleiben,
+            obwohl das Gerät offline ist.
+          default: {}
+          selector:
+            target: {}
+        ignore_integrations:
+          name: Integrationen ignorieren
+          description: >
+            Entitäten dieser Integrationen werden bei der Prüfung ignoriert
+            (Domain-Name eintragen, z. B. battery_notes).
+          default: [battery_notes]
+          selector:
+            select:
+              multiple: true
+              custom_value: true
+              options:
+                - battery_notes
+    actions_section:
+      name: Aktionen
+      icon: mdi:bell-ring
+      input:
+        actions:
+          name: Aktionen
+          description: >
+            Was passieren soll, wenn Geräte offline sind. Platzhalter:
+            {{ devices }}, {{ unformatted_devices }}, {{ count }}
+          default: []
+          selector:
+            action: {}
+
+mode: single
+max_exceeded: silent
+
+triggers:
+  - trigger: time
+    at: !input time
+
+variables:
+  weekdays: !input weekdays
+  exclude: !input exclude
+  ignore_integrations: !input ignore_integrations
+  unformatted_devices: >
+    {% set ex = exclude if exclude is mapping else {} %}
+    {% set e = ex.get('entity_id', []) %}
+    {% set ex_ent = [e] if e is string else e | list %}
+    {% set dv = ex.get('device_id', []) %}
+    {% set ex_dev = [dv] if dv is string else dv | list %}
+    {% set ar = ex.get('area_id', []) %}
+    {% set ex_area = [ar] if ar is string else ar | list %}
+    {% set lb = ex.get('label_id', []) %}
+    {% set ex_lab = [lb] if lb is string else lb | list %}
+    {% set ns0 = namespace(ent=ex_ent, dev=ex_dev) %}
+    {% for i in (ignore_integrations or []) %}
+      {% set ns0.ent = ns0.ent + integration_entities(i) %}
+    {% endfor %}
+    {% for a in ex_area %}
+      {% set ns0.dev = ns0.dev + area_devices(a) %}
+    {% endfor %}
+    {% for l in ex_lab %}
+      {% set ns0.dev = ns0.dev + label_devices(l) %}
+      {% set ns0.ent = ns0.ent + label_entities(l) %}
+    {% endfor %}
+    {% set ns = namespace(alle=[], online=[]) %}
+    {% for s in states %}
+      {% set d = device_id(s.entity_id) %}
+      {% if d and d not in ns0.dev and s.entity_id not in ns0.ent %}
+        {% set ns.alle = ns.alle + [d] %}
+        {% if s.state != 'unavailable' %}
+          {% set ns.online = ns.online + [d] %}
+        {% endif %}
+      {% endif %}
+    {% endfor %}
+    {% set ns2 = namespace(namen=[]) %}
+    {% for d in ns.alle | unique | reject('in', ns.online) %}
+      {% set name = device_attr(d, 'name_by_user') or device_attr(d, 'name') %}
+      {% set bereich = area_name(d) %}
+      {% set ns2.namen = ns2.namen + [name ~ (' (' ~ bereich ~ ')' if bereich else '')] %}
+    {% endfor %}
+    {{ ns2.namen | sort }}
+  devices: '{{ unformatted_devices | map("regex_replace", "^", "- ") | join("\n") }}'
+  count: "{{ unformatted_devices | count }}"
+
+conditions:
+  - condition: template
+    value_template: "{{ (now().weekday() | string) in weekdays }}"
+  - condition: template
+    value_template: "{{ count | int > 0 }}"
+
+actions:
+  - choose: []
+    default: !input actions
