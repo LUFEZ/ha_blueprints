@@ -1,8 +1,9 @@
 blueprint:
   name: Offline-Geräte erkennen & benachrichtigen
   description: >
-    Prüft zu einer festen Uhrzeit an den gewählten Wochentagen, welche **Geräte**
-    offline sind, und führt dann die gewählten Aktionen aus.
+    Prüft bei frei wählbaren Auslösern (z. B. einer Uhrzeit) an den gewählten
+    Wochentagen, welche **Geräte** offline sind, und führt dann die gewählten
+    Aktionen aus.
 
 
     Ein Gerät gilt als offline, wenn alle seine aktiven Entitäten `unavailable`
@@ -20,18 +21,22 @@ blueprint:
   domain: automation
   input:
     schedule_section:
-      name: Zeitplan
+      name: Auslöser
       icon: mdi:calendar-clock
       input:
-        time:
-          name: Uhrzeit
-          description: Wann die Prüfung laufen soll.
-          default: "10:00:00"
+        triggers:
+          name: Auslöser
+          description: >
+            Wann die Prüfung laufen soll. Beliebige und mehrere Auslöser möglich
+            (z. B. Uhrzeit, Zeitmuster, Home-Assistant-Start, Zustandsänderung).
+          default:
+            - trigger: time
+              at: "10:00:00"
           selector:
-            time: {}
+            trigger: {}
         weekdays:
           name: Wochentage
-          description: An welchen Tagen die Prüfung laufen soll.
+          description: An welchen Tagen die Prüfung laufen darf (gilt für alle Auslöser).
           default: ["0", "1", "2", "3", "4", "5", "6"]
           selector:
             select:
@@ -94,9 +99,7 @@ blueprint:
 mode: single
 max_exceeded: silent
 
-triggers:
-  - trigger: time
-    at: !input time
+triggers: !input triggers
 
 variables:
   weekdays: !input weekdays
