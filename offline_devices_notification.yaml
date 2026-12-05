@@ -1,9 +1,8 @@
 blueprint:
   name: Offline-Geräte erkennen & benachrichtigen
   description: >
-    Prüft bei frei wählbaren Auslösern (z. B. einer Uhrzeit) an den gewählten
-    Wochentagen, welche **Geräte** offline sind, und führt dann die gewählten
-    Aktionen aus.
+    Prüft bei frei wählbaren Auslösern (z. B. einer Uhrzeit), welche **Geräte**
+    offline sind, und führt dann die gewählten Aktionen aus.
 
 
     Ein Gerät gilt als offline, wenn alle seine aktiven Entitäten `unavailable`
@@ -34,29 +33,6 @@ blueprint:
               at: "10:00:00"
           selector:
             trigger: {}
-        weekdays:
-          name: Wochentage
-          description: An welchen Tagen die Prüfung laufen darf (gilt für alle Auslöser).
-          default: ["0", "1", "2", "3", "4", "5", "6"]
-          selector:
-            select:
-              multiple: true
-              mode: list
-              options:
-                - label: Montag
-                  value: "0"
-                - label: Dienstag
-                  value: "1"
-                - label: Mittwoch
-                  value: "2"
-                - label: Donnerstag
-                  value: "3"
-                - label: Freitag
-                  value: "4"
-                - label: Samstag
-                  value: "5"
-                - label: Sonntag
-                  value: "6"
     exclude_section:
       name: Ausschlüsse
       icon: mdi:filter-remove
@@ -102,7 +78,6 @@ max_exceeded: silent
 triggers: !input triggers
 
 variables:
-  weekdays: !input weekdays
   exclude: !input exclude
   ignore_integrations: !input ignore_integrations
   unformatted_devices: >
@@ -147,8 +122,6 @@ variables:
   count: "{{ unformatted_devices | count }}"
 
 conditions:
-  - condition: template
-    value_template: "{{ (now().weekday() | string) in weekdays }}"
   - condition: template
     value_template: "{{ count | int > 0 }}"
 
